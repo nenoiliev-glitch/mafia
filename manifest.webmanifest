@@ -1,0 +1,10 @@
+{
+  "name": "MAFIA – No Master",
+  "short_name": "MAFIA",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#111014",
+  "theme_color": "#111014",
+  "lang": "bg",
+  "icons": []
+}
