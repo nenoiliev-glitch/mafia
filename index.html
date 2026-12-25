@@ -71,7 +71,21 @@ $('hideRole').onclick=()=>{game.revealIndex++;if(game.revealIndex<players.length
 function alive(){return players.filter(p=>p.alive)}
 function winCheck(){let m=alive().filter(p=>['mafia','don'].includes(p.role)).length,t=alive().length-m;if(m===0)return 'town';if(m>=t)return 'mafia';return null}
 function renderAlive(){$('alivePlayers').innerHTML=players.map(p=>`<div class="playerrow"><span>${esc(p.name)}</span><span class="pill">${p.alive?'ЖИВ':'ЕЛИМИНИРАН'}</span></div>`).join('');$('aliveLabel').textContent='Живи: '+alive().length}
-function startNight(){if(winCheck())return finish(winCheck());game.stage='mafia';game.night={mafia:null,doctor:null,detective:null};renderNight()}
+
+function startNight(){
+  if(winCheck()) return finish(winCheck());
+
+  show('game');
+  game.stage='mafia';
+  game.night={
+    mafia:null,
+    doctor:null,
+    detective:null
+  };
+
+  renderNight();
+}
+
 function stageInfo(){let alivePlayers=alive();if(game.stage==='mafia')return {title:'Мафията се събужда',text:'Телефонът се предава на мафиотите. Изберете една обща жертва.',eligible:alivePlayers.filter(p=>!['mafia','don'].includes(p.role)),key:'mafia',next:'doctor'};if(game.stage==='doctor')return {title:'Докторът се събужда',text:'Докторът избира кого да предпази тази нощ.',eligible:alivePlayers.filter(p=>settings.doctorSelf||p.role!=='doctor'),key:'doctor',next:'detective'};return {title:'Детективът се събужда',text:'Детективът избира кого да провери.',eligible:alivePlayers.filter(p=>p.role!=='detective'),key:'detective',next:'resolve'}}
 function renderNight(){let info=stageInfo();$('roundLabel').textContent='НОЩ '+game.round;$('phaseTitle').textContent=info.title;$('phaseText').textContent=info.text;let actor=info.key==='mafia'?'Всеки жив мафиот предава телефона и избира. Последният избор е този, който се запазва.':info.key==='doctor'?'Само докторът трябва да направи този избор.':'Само детективът трябва да направи този избор.';let active=alive().filter(p=>info.key==='mafia'?['mafia','don'].includes(p.role):p.role===info.key);if(active.length===0){game.stage=info.next;if(game.stage==='resolve')return resolveNight();return renderNight()}$('phaseContent').innerHTML=`<p class="notice">${actor}</p><label>Избери играч</label>`+info.eligible.map(p=>`<button class="choice" data-target="${esc(p.name)}">${esc(p.name)}</button>`).join('');document.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{game.night[info.key]=b.dataset.target;document.querySelectorAll('[data-target]').forEach(x=>x.classList.toggle('selected',x===b));$('phaseActions').innerHTML='<button id="confirmAction">Потвърди избора</button>'; $('confirmAction').onclick=()=>{game.stage=info.next;if(game.stage==='resolve')resolveNight();else renderNight()}});$('phaseActions').innerHTML=''}
 function resolveNight(){let victim=game.night.mafia,saved=game.night.doctor;let outcome=victim&&victim===saved?'Никой не е елиминиран през нощта.':victim?`${victim} е бил елиминиран.`:'Няма жертва.';if(victim&&victim!==saved){let p=players.find(x=>x.name===victim);if(p)p.alive=false}let detective=alive().find(p=>p.role==='detective');let check=game.night.detective?players.find(p=>p.name===game.night.detective):null;game.lastNight={outcome,check,mafia:game.night.mafia};if(winCheck())return finish(winCheck());startDay()}
