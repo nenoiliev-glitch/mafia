@@ -85,29 +85,47 @@ function startNight(){
   };
 
   renderNight();
+  playTurnSignal('Мафията се събужда.');
 }
 
 function stageInfo(){let alivePlayers=alive();if(game.stage==='mafia')return {title:'Мафията се събужда',text:'Телефонът се предава на мафиотите. Изберете една обща жертва.',eligible:alivePlayers.filter(p=>!['mafia','don'].includes(p.role)),key:'mafia',next:'doctor'};if(game.stage==='doctor')return {title:'Докторът се събужда',text:'Докторът избира кого да предпази тази нощ.',eligible:alivePlayers.filter(p=>settings.doctorSelf||p.role!=='doctor'),key:'doctor',next:'detective'};return {title:'Детективът се събужда',text:'Детективът избира кого да провери.',eligible:alivePlayers.filter(p=>p.role!=='detective'),key:'detective',next:'resolve'}}
-function playTurnSignal(){
+function playTurnSignal(message){
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if(AudioCtx){
-      const ctx = new AudioCtx();
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
+    if('speechSynthesis' in window){
+      window.speechSynthesis.cancel();
 
-      oscillator.connect(gain);
-      gain.connect(ctx.destination);
-      oscillator.frequency.value = 660;
-      gain.gain.value = 0.12;
+      const speech = new SpeechSynthesisUtterance(message);
+      speech.lang = 'bg-BG';
+      speech.rate = 0.9;
+      speech.pitch = 1;
 
-      oscillator.start();
-      oscillator.stop(ctx.currentTime + 0.16);
-      oscillator.onended = () => ctx.close();
+      window.speechSynthesis.speak(speech);
     }
   } catch(e) {}
 
-  if(navigator.vibrate) navigator.vibrate(150);
+  if(navigator.vibrate) navigator.vibrate([150, 100, 150]);
+}
+
+function stageAnnouncement(stage){
+  if(stage === 'mafia') return 'Мафията се събужда.';
+  if(stage === 'doctor') return 'Докторът се събужда.';
+  if(stage === 'detective') return 'Детективът се събужда.';
+  return '';
+}
+
+function wakeCity(){
+  $('phaseTitle').textContent = 'Градът се събужда';
+  $('phaseText').textContent = 'Нощта приключи. Предай телефона.';
+  $('phaseContent').innerHTML =
+    '<div class="seal">♠</div><p class="notice center">Изчакай сигнала.</p>';
+  $('phaseActions').innerHTML = '';
+
+  let delay = 3000 + Math.random() * 2000;
+
+  setTimeout(() => {
+    playTurnSignal('Градът се събужда.');
+    startDay();
+  }, delay);
 }
 
 function renderNight(){
@@ -130,11 +148,15 @@ function renderNight(){
   );
 
   if(active.length === 0){
-    game.stage = info.next;
-    if(game.stage === 'resolve') return resolveNight();
-    return renderNight();
+  game.stage = info.next;
+
+  if(game.stage === 'resolve'){
+    return resolveNight();
   }
 
+  playTurnSignal(stageAnnouncement(game.stage));
+  return renderNight();
+}
   $('phaseContent').innerHTML =
     `<p class="notice">${actor}</p>
      <label>Избери играч</label>` +
@@ -166,13 +188,13 @@ function renderNight(){
 
         setTimeout(() => {
           game.stage = info.next;
-          playTurnSignal();
 
-          if(game.stage === 'resolve'){
-            resolveNight();
-          } else {
-            renderNight();
-          }
+if(game.stage === 'resolve'){
+  resolveNight();
+} else {
+  playTurnSignal(stageAnnouncement(game.stage));
+  renderNight();
+}
         }, delay);
       };
     };
@@ -222,11 +244,11 @@ function resolveNight(){
     $('phaseActions').innerHTML=
       '<button id="hideDetectiveResult">Скрий резултата и събуди града</button>';
 
-    $('hideDetectiveResult').onclick=()=>startDay();
-    return;
+   $('hideDetectiveResult').onclick=()=>wakeCity();
+return;
   }
 
-  startDay();
+  wakeCity();
 }
 
 function startDay(){
