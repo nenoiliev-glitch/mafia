@@ -88,7 +88,6 @@ function startNight(){
 }
 
 function stageInfo(){let alivePlayers=alive();if(game.stage==='mafia')return {title:'Мафията се събужда',text:'Телефонът се предава на мафиотите. Изберете една обща жертва.',eligible:alivePlayers.filter(p=>!['mafia','don'].includes(p.role)),key:'mafia',next:'doctor'};if(game.stage==='doctor')return {title:'Докторът се събужда',text:'Докторът избира кого да предпази тази нощ.',eligible:alivePlayers.filter(p=>settings.doctorSelf||p.role!=='doctor'),key:'doctor',next:'detective'};return {title:'Детективът се събужда',text:'Детективът избира кого да провери.',eligible:alivePlayers.filter(p=>p.role!=='detective'),key:'detective',next:'resolve'}}
-function renderNight()
 function playTurnSignal(){
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
