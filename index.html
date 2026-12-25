@@ -88,7 +88,99 @@ function startNight(){
 }
 
 function stageInfo(){let alivePlayers=alive();if(game.stage==='mafia')return {title:'Мафията се събужда',text:'Телефонът се предава на мафиотите. Изберете една обща жертва.',eligible:alivePlayers.filter(p=>!['mafia','don'].includes(p.role)),key:'mafia',next:'doctor'};if(game.stage==='doctor')return {title:'Докторът се събужда',text:'Докторът избира кого да предпази тази нощ.',eligible:alivePlayers.filter(p=>settings.doctorSelf||p.role!=='doctor'),key:'doctor',next:'detective'};return {title:'Детективът се събужда',text:'Детективът избира кого да провери.',eligible:alivePlayers.filter(p=>p.role!=='detective'),key:'detective',next:'resolve'}}
-function renderNight(){let info=stageInfo();$('roundLabel').textContent='НОЩ '+game.round;$('phaseTitle').textContent=info.title;$('phaseText').textContent=info.text;let actor=info.key==='mafia'?'Всеки жив мафиот предава телефона и избира. Последният избор е този, който се запазва.':info.key==='doctor'?'Само докторът трябва да направи този избор.':'Само детективът трябва да направи този избор.';let active=alive().filter(p=>info.key==='mafia'?['mafia','don'].includes(p.role):p.role===info.key);if(active.length===0){game.stage=info.next;if(game.stage==='resolve')return resolveNight();return renderNight()}$('phaseContent').innerHTML=`<p class="notice">${actor}</p><label>Избери играч</label>`+info.eligible.map(p=>`<button class="choice" data-target="${esc(p.name)}">${esc(p.name)}</button>`).join('');document.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{game.night[info.key]=b.dataset.target;document.querySelectorAll('[data-target]').forEach(x=>x.classList.toggle('selected',x===b));$('phaseActions').innerHTML='<button id="confirmAction">Потвърди избора</button>'; $('confirmAction').onclick=()=>{game.stage=info.next;if(game.stage==='resolve')resolveNight();else renderNight()}});$('phaseActions').innerHTML=''}
+function renderNight()
+function playTurnSignal(){
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if(AudioCtx){
+      const ctx = new AudioCtx();
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.frequency.value = 660;
+      gain.gain.value = 0.12;
+
+      oscillator.start();
+      oscillator.stop(ctx.currentTime + 0.16);
+      oscillator.onended = () => ctx.close();
+    }
+  } catch(e) {}
+
+  if(navigator.vibrate) navigator.vibrate(150);
+}
+
+function renderNight(){
+  let info = stageInfo();
+
+  $('roundLabel').textContent = 'НОЩ ' + game.round;
+  $('phaseTitle').textContent = info.title;
+  $('phaseText').textContent = info.text;
+
+  let actor = info.key === 'mafia'
+    ? 'Всеки жив мафиот предава телефона и избира. Последният избор е този, който се запазва.'
+    : info.key === 'doctor'
+      ? 'Само докторът трябва да направи този избор.'
+      : 'Само детективът трябва да направи този избор.';
+
+  let active = alive().filter(p =>
+    info.key === 'mafia'
+      ? ['mafia','don'].includes(p.role)
+      : p.role === info.key
+  );
+
+  if(active.length === 0){
+    game.stage = info.next;
+    if(game.stage === 'resolve') return resolveNight();
+    return renderNight();
+  }
+
+  $('phaseContent').innerHTML =
+    `<p class="notice">${actor}</p>
+     <label>Избери играч</label>` +
+    info.eligible.map(p =>
+      `<button class="choice" data-target="${esc(p.name)}">${esc(p.name)}</button>`
+    ).join('');
+
+  document.querySelectorAll('[data-target]').forEach(b => {
+    b.onclick = () => {
+      game.night[info.key] = b.dataset.target;
+
+      document.querySelectorAll('[data-target]').forEach(x =>
+        x.classList.toggle('selected', x === b)
+      );
+
+      $('phaseActions').innerHTML =
+        '<button id="confirmAction">Потвърди избора</button>';
+
+      $('confirmAction').onclick = () => {
+        game.stage = 'transition';
+
+        $('phaseTitle').textContent = 'Изборът е приет';
+        $('phaseText').textContent = 'Предай телефона на следващия играч.';
+        $('phaseContent').innerHTML =
+          '<div class="seal">♠</div><p class="notice center">Нощта продължава. Изчакай сигнала.</p>';
+        $('phaseActions').innerHTML = '';
+
+        let delay = 3000 + Math.random() * 2000;
+
+        setTimeout(() => {
+          game.stage = info.next;
+          playTurnSignal();
+
+          if(game.stage === 'resolve'){
+            resolveNight();
+          } else {
+            renderNight();
+          }
+        }, delay);
+      };
+    };
+  });
+
+  $('phaseActions').innerHTML = '';
+}
 
 function resolveNight(){
   let victim=game.night.mafia;
