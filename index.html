@@ -175,7 +175,14 @@ function startDay(){
   };
 
   renderAlive();
+} 
+function startVote(){
+  game.stage='vote';
+  game.voteIndex=0;
+  game.votes={};
+  renderVote();
 }
+
 function renderVote(){let living=alive();if(game.voteIndex>=living.length)return resolveVote();let voter=living[game.voteIndex];$('roundLabel').textContent='ГЛАСУВАНЕ';$('phaseTitle').textContent='Тайно гласуване';$('phaseText').textContent=`Подай телефона на ${voter.name}. Той/тя избира кого да елиминира.`;$('phaseContent').innerHTML='<p class="notice">Всеки играч гласува тайно. Гласът не може да бъде променян.</p>'+living.filter(p=>p.name!==voter.name).map(p=>`<button class="choice" data-vote="${esc(p.name)}">${esc(p.name)}</button>`).join('');$('phaseActions').innerHTML='<button class="secondary" id="skipVote">Въздържам се</button>';document.querySelectorAll('[data-vote]').forEach(b=>b.onclick=()=>{game.votes[voter.name]=b.dataset.vote;nextVote()});$('skipVote').onclick=()=>{game.votes[voter.name]=null;nextVote()};renderAlive()}
 function nextVote(){game.voteIndex++;renderVote()}
 
