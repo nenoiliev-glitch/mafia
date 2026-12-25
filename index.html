@@ -88,9 +88,94 @@ function startNight(){
 
 function stageInfo(){let alivePlayers=alive();if(game.stage==='mafia')return {title:'Мафията се събужда',text:'Телефонът се предава на мафиотите. Изберете една обща жертва.',eligible:alivePlayers.filter(p=>!['mafia','don'].includes(p.role)),key:'mafia',next:'doctor'};if(game.stage==='doctor')return {title:'Докторът се събужда',text:'Докторът избира кого да предпази тази нощ.',eligible:alivePlayers.filter(p=>settings.doctorSelf||p.role!=='doctor'),key:'doctor',next:'detective'};return {title:'Детективът се събужда',text:'Детективът избира кого да провери.',eligible:alivePlayers.filter(p=>p.role!=='detective'),key:'detective',next:'resolve'}}
 function renderNight(){let info=stageInfo();$('roundLabel').textContent='НОЩ '+game.round;$('phaseTitle').textContent=info.title;$('phaseText').textContent=info.text;let actor=info.key==='mafia'?'Всеки жив мафиот предава телефона и избира. Последният избор е този, който се запазва.':info.key==='doctor'?'Само докторът трябва да направи този избор.':'Само детективът трябва да направи този избор.';let active=alive().filter(p=>info.key==='mafia'?['mafia','don'].includes(p.role):p.role===info.key);if(active.length===0){game.stage=info.next;if(game.stage==='resolve')return resolveNight();return renderNight()}$('phaseContent').innerHTML=`<p class="notice">${actor}</p><label>Избери играч</label>`+info.eligible.map(p=>`<button class="choice" data-target="${esc(p.name)}">${esc(p.name)}</button>`).join('');document.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{game.night[info.key]=b.dataset.target;document.querySelectorAll('[data-target]').forEach(x=>x.classList.toggle('selected',x===b));$('phaseActions').innerHTML='<button id="confirmAction">Потвърди избора</button>'; $('confirmAction').onclick=()=>{game.stage=info.next;if(game.stage==='resolve')resolveNight();else renderNight()}});$('phaseActions').innerHTML=''}
-function resolveNight(){let victim=game.night.mafia,saved=game.night.doctor;let outcome=victim&&victim===saved?'Никой не е елиминиран през нощта.':victim?`${victim} е бил елиминиран.`:'Няма жертва.';if(victim&&victim!==saved){let p=players.find(x=>x.name===victim);if(p)p.alive=false}let detective=alive().find(p=>p.role==='detective');let check=game.night.detective?players.find(p=>p.name===game.night.detective):null;game.lastNight={outcome,check,mafia:game.night.mafia};if(winCheck())return finish(winCheck());startDay()}
-function startDay(){game.stage='day';game.votes={};$('roundLabel').textContent='ДЕН '+game.round;$('phaseTitle').textContent='Градът се събужда';$('phaseText').textContent=game.lastNight.outcome;$('phaseContent').innerHTML=(game.lastNight.check?`<div class="notice">Резултат за детектива: ${esc(game.lastNight.check.name)} ${['mafia','don'].includes(game.lastNight.check.role)?'е от мафията.':'не е от мафията.'}</div>`:'')+`<p>Време за дискусия: ${settings.discussion} минути. Когато сте готови, преминете към тайното гласуване.</p><div class="big" id="timer">${settings.discussion}:00</div>`;$('phaseActions').innerHTML='<button id="beginVote">Започни гласуване</button>';let secs=settings.discussion*60;let timer=$('timer');let interval=setInterval(()=>{if(!timer.isConnected||game.stage!=='day'){clearInterval(interval);return}secs--;timer.textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');if(secs<=0)clearInterval(interval)},1000);$('beginVote').onclick=()=>{clearInterval(interval);startVote()};renderAlive()}
-function startVote(){game.stage='vote';game.voteIndex=0;game.votes={};renderVote()}
+
+function resolveNight(){
+  let victim=game.night.mafia;
+  let saved=game.night.doctor;
+
+  let outcome=victim&&victim===saved
+    ?'Никой не е елиминиран през нощта.'
+    :victim
+      ?`${victim} е бил елиминиран.`
+      :'Няма жертва.';
+
+  if(victim&&victim!==saved){
+    let p=players.find(x=>x.name===victim);
+    if(p)p.alive=false;
+  }
+
+  let check=game.night.detective
+    ?players.find(p=>p.name===game.night.detective)
+    :null;
+
+  game.lastNight={
+    outcome,
+    check,
+    mafia:game.night.mafia
+  };
+
+  if(winCheck())return finish(winCheck());
+
+  if(check){
+    game.stage='detectiveResult';
+    let isMafia=['mafia','don'].includes(check.role);
+
+    $('phaseTitle').textContent='Тайна проверка';
+    $('roundLabel').textContent='САМО ЗА ДЕТЕКТИВА';
+    $('phaseText').textContent='Този резултат е предназначен единствено за детектива.';
+    $('phaseContent').innerHTML=
+      `<div class="notice">Провереният играч: <b>${esc(check.name)}</b></div>
+       <div class="big center">${isMafia?'ОТ МАФИЯТА':'НЕ Е ОТ МАФИЯТА'}</div>
+       <p class="muted center">Запомни резултата. Не го показвай на останалите.</p>`;
+    $('phaseActions').innerHTML=
+      '<button id="hideDetectiveResult">Скрий резултата и събуди града</button>';
+
+    $('hideDetectiveResult').onclick=()=>startDay();
+    return;
+  }
+
+  startDay();
+}
+
+function startDay(){
+  game.stage='day';
+  game.votes={};
+
+  $('roundLabel').textContent='ДЕН '+game.round;
+  $('phaseTitle').textContent='Градът се събужда';
+  $('phaseText').textContent=game.lastNight.outcome;
+
+  $('phaseContent').innerHTML=
+    `<p>Време за дискусия: ${settings.discussion} минути.
+    Когато сте готови, преминете към тайното гласуване.</p>
+    <div class="big" id="timer">${settings.discussion}:00</div>`;
+
+  $('phaseActions').innerHTML=
+    '<button id="beginVote">Започни гласуване</button>';
+
+  let secs=settings.discussion*60;
+  let timer=$('timer');
+
+  let interval=setInterval(()=>{
+    if(!timer.isConnected||game.stage!=='day'){
+      clearInterval(interval);
+      return;
+    }
+
+    secs--;
+    timer.textContent=
+      Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');
+
+    if(secs<=0)clearInterval(interval);
+  },1000);
+
+  $('beginVote').onclick=()=>{
+    clearInterval(interval);
+    startVote();
+  };
+
+  renderAlive();
+}
 function renderVote(){let living=alive();if(game.voteIndex>=living.length)return resolveVote();let voter=living[game.voteIndex];$('roundLabel').textContent='ГЛАСУВАНЕ';$('phaseTitle').textContent='Тайно гласуване';$('phaseText').textContent=`Подай телефона на ${voter.name}. Той/тя избира кого да елиминира.`;$('phaseContent').innerHTML='<p class="notice">Всеки играч гласува тайно. Гласът не може да бъде променян.</p>'+living.filter(p=>p.name!==voter.name).map(p=>`<button class="choice" data-vote="${esc(p.name)}">${esc(p.name)}</button>`).join('');$('phaseActions').innerHTML='<button class="secondary" id="skipVote">Въздържам се</button>';document.querySelectorAll('[data-vote]').forEach(b=>b.onclick=()=>{game.votes[voter.name]=b.dataset.vote;nextVote()});$('skipVote').onclick=()=>{game.votes[voter.name]=null;nextVote()};renderAlive()}
 function nextVote(){game.voteIndex++;renderVote()}
 
