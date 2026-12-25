@@ -1,10 +1,11 @@
 
-const CACHE = 'mafia-no-master-v2';
-
+const CACHE = 'mafia-no-master-v3';
 const FILES = [
   './',
   './index.html',
-  './manifest.webmanifest'
+  './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
 ];
 
 self.addEventListener('install', event => {
