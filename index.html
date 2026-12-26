@@ -123,7 +123,16 @@ function wakeCity(){
   let delay = 3000 + Math.random() * 2000;
 
   setTimeout(() => {
-    playTurnSignal('Градът се събужда.');
+    let announcement;
+
+    if(game.lastNight.mafia && game.lastNight.mafia !== game.night.doctor){
+      announcement = 'Градът се събужда. Тази нощ беше убит ' +
+        game.lastNight.mafia + '.';
+    } else {
+      announcement = 'Градът се събужда. Тази нощ няма убит.';
+    }
+
+    playTurnSignal(announcement);
     startDay();
   }, delay);
 }
