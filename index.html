@@ -383,7 +383,7 @@ $('restart').onclick=()=>show('home');
 // ---------------- ONLINE MULTIPLAYER ----------------
 // Anonymous Auth + RPC-only access. No database tables are queried directly.
 const SUPABASE_URL = 'https://bgfjniyxbsymcqshfyjo.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_wAZruKww3tBw3uDVLsw__TZ7vpl1';
+const SUPABASE_ANON_KEY = 'sb_publishable_wAZruKww3tKw3Bw3uDVLsw__TZ7vpl1';
 let sb = null;
 async function ensureSupabaseClient(){
   if(window.supabase?.createClient){ if(!sb) sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY); return sb; }
