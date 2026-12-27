@@ -536,7 +536,17 @@ function onlinePrivateResult(r){
   const v=typeof r==='string'?r:JSON.stringify(r);
   $('onlinePrivate').classList.remove('hidden');$('onlinePrivate').textContent='ТАЙНА ПРОВЕРКА: '+v;
 }
-
+async function leaveOnline(){
+  if(online.poll)clearInterval(online.poll);
+  online={roomId:null,code:null,user:online.user,room:null,players:[],me:null,role:null,isHost:false,poll:null,settings:null,selected:null,busy:false};
+  $('lobbyCard').classList.add('hidden');$('onlineGameCard').classList.add('hidden');show('online');
+}
+$('onlineBtn').onclick=()=>{show('online');onlineMsg('');};
+$('onlineBack').onclick=()=>show('home');
+$('createRoom').onclick=createOnlineRoom;
+$('joinRoom').onclick=joinOnlineRoom;
+$('startOnline').onclick=startOnlineGame;
+$('leaveOnline').onclick=leaveOnline;
 $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,6));
 renderOnlineRoleSettings();
 
