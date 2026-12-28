@@ -55,6 +55,7 @@ button{border:0;border-radius:12px;padding:13px 16px;font:700 15px system-ui;cur
   <div id="onlineGamePlayers"></div>
   <div id="onlineGameActions" class="actions"></div>
   <p class="muted" id="onlineGameStatus"></p>
+  <div class="actions"><button class="secondary" id="leaveOnlineGame">Излез от играта</button></div>
  </div>
 </section>
 
@@ -383,7 +384,7 @@ $('restart').onclick=()=>show('home');
 // ---------------- ONLINE MULTIPLAYER ----------------
 // Anonymous Auth + RPC-only access. No database tables are queried directly.
 const SUPABASE_URL = 'https://bgfjniyxbsymcqshfyjo.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_wAZruKww3tKw3Bw3uDVLsw__TZ7vpl1';
+const SUPABASE_ANON_KEY = 'sb_publishable_wAZruKww3tBw3uDVLsw__TZ7vpl1';
 let sb = null;
 async function ensureSupabaseClient(){
   if(window.supabase?.createClient){ if(!sb) sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY); return sb; }
@@ -422,6 +423,7 @@ async function createOnlineRoom(){
     const raw=unpackRoom(await rpc('create_room',{p_display_name:name,p_settings:settings}));
     online.roomId=raw.room_id||raw.id||raw.room?.id;
     online.code=raw.code||raw.room?.code;
+    online.isHost=true;
     if(!online.roomId||!online.code) throw new Error('Стаята е създадена, но отговорът не съдържа room_id и code. Провери формата на RPC резултата.');
     await enterOnlineLobby();
   }catch(e){onlineMsg(e.message||String(e));}
@@ -464,7 +466,7 @@ async function enterOnlineLobby(){
   onlineMsg('');
   await refreshOnline();
   if(online.poll) clearInterval(online.poll);
-  online.poll=setInterval(()=>refreshOnline().catch(e=>onlineGameMsg(e.message)),2200);
+  online.poll=setInterval(()=>refreshOnline().catch(e=>onlineMsg('Проблема при обновяване на стаята: '+(e.message||String(e)))),2200);
 }
 function getField(obj,...keys){for(const k of keys)if(obj&&obj[k]!==undefined)return obj[k];return undefined;}
 async function refreshOnline(){
@@ -473,7 +475,7 @@ async function refreshOnline(){
   online.room=raw.room||raw;
   online.players=raw.players||raw.room_players||[];
   const status=getField(online.room,'status')||raw.status||'waiting';
-  online.isHost=!!(raw.is_host||raw.isHost||online.room.host_user_id===online.user?.id);
+  online.isHost=online.isHost||!!(raw.is_host||raw.isHost||online.room.host_user_id===online.user?.id);
   $('lobbyPlayers').innerHTML=online.players.map((p,i)=>`<div class="playerrow"><span>${i+1}. ${esc(p.display_name||p.name||'Играч')}</span><span class="pill">${p.user_id===online.user?.id?'ТИ':'В СТАЯТА'}</span></div>`).join('');
   $('lobbyStatus').textContent=`Участници: ${online.players.length} · Статус: ${status==='waiting'?'очаква играчи':status}`;
   $('onlineSettings').classList.toggle('hidden',!online.isHost);
@@ -537,8 +539,15 @@ function onlinePrivateResult(r){
   $('onlinePrivate').classList.remove('hidden');$('onlinePrivate').textContent='ТАЙНА ПРОВЕРКА: '+v;
 }
 async function leaveOnline(){
-  if(online.poll)clearInterval(online.poll);
-  online={roomId:null,code:null,user:online.user,room:null,players:[],me:null,role:null,isHost:false,poll:null,settings:null,selected:null,busy:false};
+  const user=online.user;
+  try{
+    if(online.roomId && user) await rpc('leave_room',{p_room_id:online.roomId});
+  }catch(e){
+    onlineMsg('Не успях да напусна стаята: '+(e.message||String(e)));
+    return;
+  }
+  if(online.poll){clearInterval(online.poll);online.poll=null;}
+  online={roomId:null,code:null,user,room:null,players:[],me:null,role:null,isHost:false,poll:null,settings:null,selected:null,busy:false};
   $('lobbyCard').classList.add('hidden');$('onlineGameCard').classList.add('hidden');show('online');
 }
 $('onlineBtn').onclick=()=>{show('online');onlineMsg('');};
@@ -547,6 +556,7 @@ $('createRoom').onclick=createOnlineRoom;
 $('joinRoom').onclick=joinOnlineRoom;
 $('startOnline').onclick=startOnlineGame;
 $('leaveOnline').onclick=leaveOnline;
+$('leaveOnlineGame').onclick=leaveOnline;
 $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,6));
 renderOnlineRoleSettings();
 
