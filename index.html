@@ -55,9 +55,11 @@ button{border:0;border-radius:12px;padding:13px 16px;font:700 15px system-ui;cur
   <div id="onlineGamePlayers"></div>
   <div id="onlineGameActions" class="actions"></div>
   <p class="muted" id="onlineGameStatus"></p>
+  <div class="actions"><button class="secondary" id="leaveOnlineGame">Излез от играта</button></div>
  </div>
 </section>
-\n<section id="setup" class="hidden">
+
+<section id="setup" class="hidden">
  <div class="card"><span class="pill">СТЪПКА 1 ОТ 3</span><h2 style="margin-top:12px">Участници</h2><p class="sub">Добави имената на всички играчи (от 5 до 12).</p>
  <label for="playerName">Име на играч</label><div class="actions" style="margin-top:0"><input id="playerName" placeholder="Например: Алекс" maxlength="22"><button id="addPlayer">Добави</button></div>
  <div id="playersList"></div><p class="muted" id="playerCount">0 / 12 играчи</p>
@@ -78,7 +80,7 @@ button{border:0;border-radius:12px;padding:13px 16px;font:700 15px system-ui;cur
  <div class="card"><h3>Живи играчи</h3><div id="alivePlayers"></div></div>
 </section>
 <section id="end" class="hidden"><div class="card center"><div class="seal">♛</div><h2 id="winnerTitle">Край на играта</h2><p class="sub" id="winnerText"></p><div id="finalPlayers"></div><button id="restart">Нова партия</button></div></section>
-<div class="footer">MAFIA – NO MASTER · ПРОТОТИП 0.2</div>
+<div class="footer">MAFIA – NO MASTER · ПРОТОТИП 0.3</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -383,12 +385,19 @@ $('restart').onclick=()=>show('home');
 // Anonymous Auth + RPC-only access. No database tables are queried directly.
 const SUPABASE_URL = 'https://bgfjniyxbsymcqshfyjo.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_wAZruKww3tKw3Bw3uDVLsw__TZ7vpl1';
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let sb = null;
+async function ensureSupabaseClient(){
+  if(window.supabase?.createClient){ if(!sb) sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY); return sb; }
+  await new Promise((resolve,reject)=>{ const script=document.createElement('script'); script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'; script.onload=resolve; script.onerror=()=>reject(new Error('Неуспешно зареждане на онлайн библиотеката. Провери интернет връзката.')); document.head.appendChild(script); });
+  if(!window.supabase?.createClient) throw new Error('Supabase библиотеката не се зареди.');
+  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY); return sb;
+}
 let online = { roomId:null, code:null, user:null, room:null, players:[], me:null, role:null, isHost:false, poll:null, settings:null, selected:null, busy:false };
 
 function onlineMsg(s){ $('onlineMessage').textContent=s||''; }
 function onlineGameMsg(s){ $('onlineGameStatus').textContent=s||''; }
 async function ensureOnlineUser(){
+  await ensureSupabaseClient();
   const {data:sessionData,error:sessionError}=await sb.auth.getSession();
   if(sessionError) throw sessionError;
   if(sessionData.session){ online.user=sessionData.session.user; return online.user; }
@@ -414,6 +423,7 @@ async function createOnlineRoom(){
     const raw=unpackRoom(await rpc('create_room',{p_display_name:name,p_settings:settings}));
     online.roomId=raw.room_id||raw.id||raw.room?.id;
     online.code=raw.code||raw.room?.code;
+    online.isHost=true;
     if(!online.roomId||!online.code) throw new Error('Стаята е създадена, но отговорът не съдържа room_id и code. Провери формата на RPC резултата.');
     await enterOnlineLobby();
   }catch(e){onlineMsg(e.message||String(e));}
@@ -456,7 +466,7 @@ async function enterOnlineLobby(){
   onlineMsg('');
   await refreshOnline();
   if(online.poll) clearInterval(online.poll);
-  online.poll=setInterval(()=>refreshOnline().catch(e=>onlineGameMsg(e.message)),2200);
+  online.poll=setInterval(()=>refreshOnline().catch(e=>onlineMsg('Проблема при обновяване на стаята: '+(e.message||String(e)))),2200);
 }
 function getField(obj,...keys){for(const k of keys)if(obj&&obj[k]!==undefined)return obj[k];return undefined;}
 async function refreshOnline(){
@@ -465,7 +475,7 @@ async function refreshOnline(){
   online.room=raw.room||raw;
   online.players=raw.players||raw.room_players||[];
   const status=getField(online.room,'status')||raw.status||'waiting';
-  online.isHost=!!(raw.is_host||raw.isHost||online.room.host_user_id===online.user?.id);
+  online.isHost=online.isHost||!!(raw.is_host||raw.isHost||online.room.host_user_id===online.user?.id);
   $('lobbyPlayers').innerHTML=online.players.map((p,i)=>`<div class="playerrow"><span>${i+1}. ${esc(p.display_name||p.name||'Играч')}</span><span class="pill">${p.user_id===online.user?.id?'ТИ':'В СТАЯТА'}</span></div>`).join('');
   $('lobbyStatus').textContent=`Участници: ${online.players.length} · Статус: ${status==='waiting'?'очаква играчи':status}`;
   $('onlineSettings').classList.toggle('hidden',!online.isHost);
@@ -508,30 +518,36 @@ function renderOnlineActions(phase,alivePlayers,raw){
   const meAlive=online.me?.is_alive!==false;
   const myRole=online.role;
   const addButton=(label,fn,cls='')=>{const b=document.createElement('button');b.textContent=label;if(cls)b.className=cls;b.onclick=fn;actions.appendChild(b);};
-  const targetChoices=(list,action)=>{const sel=document.createElement('select');sel.innerHTML='<option value="">Избери играч…</option>'+list.map(p=>`<option value="${p.id}">${esc(p.display_name||p.name)}</option>`).join('');actions.appendChild(sel);addButton('Потвърди избора',async()=>{if(!sel.value)return onlineGameMsg('Избери играч.');try{await rpc(action,{p_room_id:online.roomId,p_target_player_id:sel.value});onlineGameMsg('Изборът е записан.');await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}});};
-  const hostAdvance=async()=>{try{const r=unpackRoom(await rpc('advance_night_phase',{p_room_id:online.roomId}));onlineGameMsg(r.message||'Фазата е придвижена.');await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}};
-  if(phase==='mafia'&&meAlive&&['mafia','don'].includes(myRole)) targetChoices(alivePlayers.filter(p=>!['mafia','don'].includes(p.role)), 'submit_night_action');
+  const playerId=p=>p.player_id||p.id;
+  const targetChoices=(list,action)=>{const sel=document.createElement('select');sel.innerHTML='<option value="">Избери играч…</option>'+list.map(p=>`<option value="${esc(playerId(p)||'')}">${esc(p.display_name||p.name||'Играч')}</option>`).join('');actions.appendChild(sel);addButton('Потвърди избора',async()=>{if(!sel.value)return onlineGameMsg('Избери играч.');try{await rpc(action,{p_room_id:online.roomId,p_target_player_id:sel.value});onlineGameMsg('Изборът е записан.');await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}});};
+  const advance=async()=>{try{await rpc('advance_room_phase',{p_room_id:online.roomId});onlineGameMsg('Фазата е придвижена.');await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}};
+  if(phase==='mafia'&&meAlive&&['mafia','don'].includes(myRole)) targetChoices(alivePlayers, 'submit_night_action');
   if(phase==='doctor'&&meAlive&&myRole==='doctor') targetChoices(alivePlayers,'submit_night_action');
-  if(phase==='detective'&&meAlive&&myRole==='detective') targetChoices(alivePlayers.filter(p=>p.id!==online.me.id),'submit_night_action');
-  if(['mafia','doctor','detective'].includes(phase)&&online.isHost) addButton('Премини към следващата фаза',hostAdvance,'secondary');
+  if(phase==='detective'&&meAlive&&myRole==='detective') targetChoices(alivePlayers.filter(p=>playerId(p)!==(online.me.player_id||online.me.id)),'submit_night_action');
+  if(['mafia','doctor','detective'].includes(phase)&&meAlive) addButton('Провери и премини към следващата фаза',advance,'secondary');
   if(phase==='detective_result'&&myRole==='detective'){
-    $('onlinePrivate').classList.remove('hidden');
-    $('onlinePrivate').textContent='Резултатът от проверката е достъпен чрез get_detective_result.';
-    addButton('Виж резултата',async()=>{try{const r=unpackRoom(await rpc('get_detective_result',{p_room_id:online.roomId}));onlinePrivateResult(r)}catch(e){onlineGameMsg(e.message)}},'secondary');
+    addButton('Виж резултата от проверката',async()=>{try{const r=unpackRoom(await rpc('get_detective_result_member',{p_room_id:online.roomId}));onlinePrivateResult(r)}catch(e){onlineGameMsg(e.message)}},'secondary');
   }
-  if(phase==='detective_result'&&online.isHost)addButton('Събуди града',async()=>{try{await rpc('wake_city',{p_room_id:online.roomId});await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}});
-  if(phase==='day'&&online.isHost)addButton('Започни гласуване',async()=>{try{await rpc('begin_day_vote',{p_room_id:online.roomId});await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}});
-  if(phase==='vote'&&meAlive) targetChoices(alivePlayers.filter(p=>p.id!==online.me.id), 'submit_day_vote');
-  if(phase==='vote'&&online.isHost)addButton('Приключи гласуването',async()=>{try{const r=unpackRoom(await rpc('resolve_day_vote',{p_room_id:online.roomId}));onlineGameMsg(r.result||r.message||'Гласуването е обработено.');await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}},'secondary');
-  if(phase==='night_ready'&&online.isHost)addButton('Започни следващата нощ',async()=>{try{await rpc('start_next_night',{p_room_id:online.roomId});await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}});
+  if(phase==='detective_result'&&meAlive)addButton('Събуди града',async()=>{try{await rpc('wake_city_member',{p_room_id:online.roomId});await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}});
+  if(phase==='day'&&meAlive)addButton('Започни гласуване',async()=>{try{await rpc('begin_day_vote_member',{p_room_id:online.roomId});await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}});
+  if(phase==='vote'&&meAlive) targetChoices(alivePlayers.filter(p=>playerId(p)!==(online.me.player_id||online.me.id)), 'submit_day_vote');
+  if(phase==='vote'&&meAlive)addButton('Провери дали всички са гласували и приключи',async()=>{try{const r=unpackRoom(await rpc('resolve_day_vote_member',{p_room_id:online.roomId}));onlineGameMsg(r.message||r.result||'Гласуването е обработено.');await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}},'secondary');
+  if(phase==='night_ready'&&meAlive)addButton('Започни следващата нощ',async()=>{try{await rpc('start_next_night_member',{p_room_id:online.roomId});await loadOnlineGame()}catch(e){onlineGameMsg(e.message)}});
 }
 function onlinePrivateResult(r){
   const v=typeof r==='string'?r:JSON.stringify(r);
   $('onlinePrivate').classList.remove('hidden');$('onlinePrivate').textContent='ТАЙНА ПРОВЕРКА: '+v;
 }
 async function leaveOnline(){
-  if(online.poll)clearInterval(online.poll);
-  online={roomId:null,code:null,user:online.user,room:null,players:[],me:null,role:null,isHost:false,poll:null,settings:null,selected:null,busy:false};
+  const user=online.user;
+  try{
+    if(online.roomId && user) await rpc('leave_room',{p_room_id:online.roomId});
+  }catch(e){
+    onlineMsg('Не успях да напусна стаята: '+(e.message||String(e)));
+    return;
+  }
+  if(online.poll){clearInterval(online.poll);online.poll=null;}
+  online={roomId:null,code:null,user,room:null,players:[],me:null,role:null,isHost:false,poll:null,settings:null,selected:null,busy:false};
   $('lobbyCard').classList.add('hidden');$('onlineGameCard').classList.add('hidden');show('online');
 }
 $('onlineBtn').onclick=()=>{show('online');onlineMsg('');};
@@ -540,6 +556,7 @@ $('createRoom').onclick=createOnlineRoom;
 $('joinRoom').onclick=joinOnlineRoom;
 $('startOnline').onclick=startOnlineGame;
 $('leaveOnline').onclick=leaveOnline;
+$('leaveOnlineGame').onclick=leaveOnline;
 $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,6));
 renderOnlineRoleSettings();
 
